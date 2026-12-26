@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo Café checkout</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; color: #222; background: #fff; }
+  header { padding: 16px 24px; border-bottom: 2px solid #f47b20; }
+  h1 { margin: 0; font-size: 20px; }
+  h2 { margin: 0 0 12px; font-size: 16px; }
+  main { display: flex; gap: 24px; padding: 24px; width: 1000px; }
+  .menu { flex: 1; }
+  .sale { width: 360px; border: 1px solid #ddd; border-radius: 10px; padding: 16px; }
+  input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 15px; }
+  #products { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+  .product { padding: 14px; border: 1px solid #ddd; border-radius: 8px; background: #fff; text-align: left; font-size: 15px; cursor: pointer; }
+  .product small { display: block; margin-top: 6px; color: #666; }
+  .line { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
+  .line span:first-child { flex: 1; }
+  .line button { width: 32px; height: 32px; }
+  .row { display: flex; justify-content: space-between; padding: 5px 0; }
+  .total { font-weight: 700; font-size: 18px; }
+  label { display: block; margin: 12px 0 4px; font-size: 14px; }
+  .actions { display: flex; gap: 4px; margin-top: 14px; }
+  .actions button { flex: 1; padding: 12px; border: 0; border-radius: 6px; background: #f47b20; color: #fff; font-size: 15px; cursor: pointer; }
+  #message { min-height: 22px; margin-top: 12px; font-size: 14px; }
+</style>
+</head>
+<body>
+<header><h1>Demo Café checkout</h1></header>
+<main>
+  <section class="menu">
+    <h2>Products</h2>
+    <input id="search" placeholder="Search products" aria-label="Search products">
+    <div id="products"></div>
+  </section>
+  <section class="sale">
+    <h2>Current sale</h2>
+    <div id="cart"></div>
+    <label for="discount">Discount (%)</label>
+    <input id="discount" type="number" value="0">
+    <div class="row"><span>Subtotal</span><span id="subtotal"></span></div>
+    <div class="row"><span>Discount</span><span id="discountAmount"></span></div>
+    <div class="row"><span>Service charge (10%)</span><span id="service"></span></div>
+    <div class="row total"><span>Total</span><span id="total"></span></div>
+    <label for="cash">Cash</label>
+    <input id="cash" type="number">
+    <div class="actions">
+      <button id="clear">Clear</button>
+      <button id="pay">OK</button>
+    </div>
+    <div id="message" role="status"></div>
+  </section>
+</main>
+<script>
+const SERVICE_RATE = 0.10;
+
+const products = [
+  { id: 1, name: "Flat White",     price: 850,  stock: 10 },
+  { id: 2, name: "Iced Latte",     price: 950,  stock: 8 },
+  { id: 3, name: "Ceylon Tea",     price: 450,  stock: 20 },
+  { id: 4, name: "Butter Cake",    price: 600,  stock: 3 },
+  { id: 5, name: "Chicken Wrap",   price: 1450, stock: 5 },
+  { id: 6, name: "Smoothie Bowl",  price: 1800, stock: 2 }
+];
+
+let cart = []; // [{ id, qty }]
+
+const $ = (id) => document.getElementById(id);
+const money = (n) => "LKR " + n.toFixed(2);
+const findProduct = (id) => products.find((p) => p.id === id);
+
+function addToCart(id) {
+  const product = findProduct(id);
+  const line = cart.find((l) => l.id === id);
+  if (!line) {
+    cart.push({ id, qty: 1 });
+  } else if (line.qty <= product.stock) {
+    line.qty += 1;
+  } else {
+    showMessage("No more " + product.name + " in stock");
+  }
+  render();
+}
+
+function removeOne(id) {
+  const line = cart.find((l) => l.id === id);
+  line.qty -= 1;
+  render();
+}
+
+function getTotals() {
+  const subtotal = cart.reduce((sum, l) => sum + findProduct(l.id).price * l.qty, 0);
+  const percent = Number($("discount").value);
+  const discount = subtotal * (percent / 100);
+  const service = subtotal * SERVICE_RATE;
+  const total = subtotal - discount + service;
+  return { subtotal, discount, service, total };
+}
+
+function completeSale() {
+  if (cart.length === 0) {
+    showMessage("Add a product first");
+    return;
+  }
+  const { total } = getTotals();
+  const cash = $("cash").value;
+  if (cash < total.toFixed(2)) {
+    showMessage("Not enough cash");
+    return;
+  }
+  const change = cash - total;
+  cart.forEach((l) => { findProduct(l.id).stock -= l.qty; });
+  cart = [];
+  $("cash").value = "";
+  render();
+  showMessage("Sale complete. Change: " + money(change));
+}
+
+function clearSale() {
+  cart = [];
+  $("discount").value = "0";
+  $("cash").value = "";
+  showMessage("");
+  render();
+}
+
+function showMessage(text) {
+  $("message").textContent = text;
+}
+
+function renderProducts() {
+  const term = $("search").value.trim();
+  const list = $("products");
+  list.innerHTML = "";
+  products.filter((p) => p.name.includes(term)).forEach((p) => {
+    const button = document.createElement("button");
+    button.className = "product";
+    button.innerHTML = `${p.name}<small>${money(p.price)} · ${p.stock} in stock</small>`;
+    button.disabled = p.stock <= 0;
+    button.onclick = () => addToCart(p.id);
+    list.appendChild(button);
+  });
+}
+
+function renderCart() {
+  const box = $("cart");
+  box.innerHTML = cart.length ? "" : "<p>No products added</p>";
+  cart.forEach((l) => {
+    const row = document.createElement("div");
+    row.className = "line";
+    row.innerHTML = `<span>${findProduct(l.id).name}</span><button aria-label="Remove one">-</button><span>${l.qty}</span><button aria-label="Add one">+</button>`;
+    const [minus, plus] = row.querySelectorAll("button");
+    minus.onclick = () => removeOne(l.id);
+    plus.onclick = () => addToCart(l.id);
+    box.appendChild(row);
+  });
+}
+
+function render() {
+  renderProducts();
+  renderCart();
+  const t = getTotals();
+  $("subtotal").textContent = money(t.subtotal);
+  $("discountAmount").textContent = "- " + money(t.discount);
+  $("service").textContent = money(t.service);
+  $("total").textContent = money(t.total);
+}
+
+$("search").oninput = renderProducts;
+$("discount").oninput = render;
+$("clear").onclick = clearSale;
+$("pay").onclick = completeSale;
+render();
+</script>
+</body>
+</html>
